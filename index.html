@@ -10,13 +10,14 @@ body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font-family:syst
 </style>
 <div id="setup">
 <h1>アドリブ練習ゲーム</h1>
-<p><small>版 14</small></p>
+<p><small>版 15</small></p>
 <p>流れるコードに合わせて、光る音を弾くゲームです。</p>
 <p id="title" style="font-weight:bold"></p><p><small id="got"></small></p>
 <p><label>ステージ<br><select id="stg"></select></label></p>
 <p id="goal"></p>
 <p><label>遊び方<br><select id="how"><option value="tap">画面をタップして遊ぶ</option><option value="mic">ギターを弾いて遊ぶ（マイク）</option></select></label></p>
 <p><label><input type="checkbox" id="bk"> マイク使用中も伴奏を鳴らす（イヤホン推奨）</label></p>
+<p><label>マイク感度 <input type="range" id="sens" min="1" max="5" value="3"> <span id="sv">3</span></label></p>
 <p><label>練習モード<br><select id="md"><option value="easy">初心者（決まった5音なら加点）</option><option value="penta">ペンタ（着地でボーナス）</option><option value="triad">トライアド（コードの3音）</option><option value="aim">狙い音（コードごとに1回）</option><option value="land">着地チャレンジ（出だしで3度）</option><option value="call">コール＆レスポンス（耳コピ）</option></select></label></p>
 <p id="rule"></p>
 <p><label>曲の進行<br><select id="pre"></select></label></p>
@@ -37,6 +38,7 @@ body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font-family:syst
 <p id="nx"></p><p id="h" aria-live="polite" style="font-weight:bold"></p>
 <p id="result" aria-live="polite" style="font-weight:bold;font-size:18px;margin:4px 0"></p>
 <div id="sc" style="font-size:18px"></div>
+<p style="margin:4px 0;font-size:13px">入力の音量 <meter id="lv" min="0" max="1" low="0.3" value="0" style="width:60%"></meter></p>
 <p id="heard" aria-live="polite"></p>
 <div class="s"><svg id="f" width="860" height="260" viewBox="0 0 860 260"></svg></div>
 <p id="o" aria-live="polite">上が1弦。黄色の枠が狙う音です。</p>
@@ -165,10 +167,10 @@ $('tp').oninput=()=>$('tv').textContent=$('tp').value;
 show();
 let stream=null,last=null,cand=null,count=0,quiet=0;
 function backing(){return !stream||document.getElementById('bk').checked}
-function detect(b,sr){let e=0;for(const v of b)e+=v*v;if(Math.sqrt(e/b.length)<.01)return null;
+function detect(b,sr,gate=.004,tol=.2){let e=0;for(const v of b)e+=v*v;if(Math.sqrt(e/b.length)<gate)return null;
 const W=b.length>>1,max=Math.min(W,Math.floor(sr/70)),min=Math.floor(sr/1400),d=[1];let sum=0;
 for(let t=1;t<=max;t++){let x=0;for(let i=0;i<W;i++){const q=b[i]-b[i+t];x+=q*q}sum+=x;d[t]=x*t/(sum||1)}
-for(let t=min;t<max;t++)if(d[t]<.15){while(t+1<max&&d[t+1]<d[t])t++;const a=d[t-1],c=d[t+1],k=a-2*d[t]+c,p=t+(k?(a-c)/(2*k):0);return Math.round(69+12*Math.log2(sr/p/440))}
+for(let t=min;t<max;t++)if(d[t]<tol){while(t+1<max&&d[t+1]<d[t])t++;const a=d[t-1],c=d[t+1],k=a-2*d[t]+c,p=t+(k?(a-c)/(2*k):0);return Math.round(69+12*Math.log2(sr/p/440))}
 return null}
 function hear(m){if(m==null){if(++quiet>3){last=null;cand=null}return}quiet=0;if(m!==cand){cand=m;count=1;return}if(++count!=3||m===last)return;last=m;
 const p=m%12;if(!(call&&call.busy))recMidi(m);prev=null;const ok=judge(p);document.getElementById('heard').textContent=`聞こえた音：${N[p]}　${ok?'○ 加点':'ー'}`}
@@ -176,7 +178,9 @@ const mic=document.getElementById('mic');
 mic.onclick=async()=>{if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;mic.textContent='🎸 マイクをオン';document.getElementById('heard').textContent='';return}
 try{ac=ac||new AudioContext();ac.resume();stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
 const an=ac.createAnalyser();an.fftSize=4096;ac.createMediaStreamSource(stream).connect(an);const buf=new Float32Array(an.fftSize),mine=stream;mic.textContent='マイクをオフ';
-(function loop(){if(stream!==mine)return;an.getFloatTimeDomainData(buf);hear(detect(buf,ac.sampleRate));setTimeout(loop,40)})()}
+(function loop(){if(stream!==mine)return;an.getFloatTimeDomainData(buf);const k=+document.getElementById('sens').value-1,gate=[.012,.007,.004,.0025,.0012][k];
+let sq=0;for(const v of buf)sq+=v*v;const rms=Math.sqrt(sq/buf.length);document.getElementById('lv').value=Math.min(1,Math.sqrt(rms/.1));
+hear(detect(buf,ac.sampleRate,gate,[.12,.16,.2,.23,.26][k]));setTimeout(loop,40)})()}
 catch(e){document.getElementById('heard').textContent='この画面ではマイクを使えません。タップで遊んでください。'}};
 $('ky').value=kr;$('pre').value=0;$('pg').value=PRE[0][1];apply();
 
@@ -233,4 +237,7 @@ marks.forEach((k,i)=>{if(!$('rpbk').checked||!k.chords)return;const next=marks[i
 for(let p=0;p<4;p++){const m=k.chords[two&&p>=2?1:0];at(k.at-t0+p*beat,()=>groove($('pt').value,m,p,p==0||(two&&p==2),beat/1000,two?2:4))}end=Math.max(end,k.at-t0+len)});
 take.forEach(t=>{if(t.st==null)return;const ms=t.at-t0;at(ms,()=>play(OPEN[t.st]+t.fr,.4,.6));end=Math.max(end,ms+600)});
 at(end,stopReplay);$('rp').textContent='■ 再生を停止'};
+try{const v=localStorage.getItem('sens');if(v)$('sens').value=v}catch(e){}
+$('sv').textContent=$('sens').value;
+$('sens').oninput=()=>{$('sv').textContent=$('sens').value;try{localStorage.setItem('sens',$('sens').value)}catch(e){}};
 </script>
