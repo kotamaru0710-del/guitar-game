@@ -1,0 +1,89 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ペンタ指板</title>
+<style>
+:root{--bg:#faf7f2;--fg:#222;--wood:#e8d3b0;--line:#7a6a55;--root:#c0392b;--note:#25507a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171513;--fg:#eee;--wood:#4a3b29;--line:#b9a88c;--root:#e0584a;--note:#4a86c0}}
+:root[data-theme="dark"]{--bg:#171513;--fg:#eee;--wood:#4a3b29;--line:#b9a88c;--root:#e0584a;--note:#4a86c0}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif}
+#h,#nx,#heard,#o{height:3em;line-height:1.5;margin:4px 0;overflow:hidden;font-size:15px}
+.s{overflow-x:auto}button{font:inherit;padding:8px 14px;margin:0 8px 12px 0}g.n{cursor:pointer}
+</style>
+<h1>アドリブ練習ゲーム</h1>
+<p>丸をタップすると音が鳴ります。指板はAマイナー（Cメジャー）ペンタです。黄色の枠は今のコードの狙い音（ルートと3度）、点線の丸はペンタ外の音です。ゲーム中は、小節ごとに、黄色の音を1回タップするか、マイクをオンにしてギターで弾くと得点です。指板は横にスクロールできます。上が1弦です。</p>
+<p><label>進行 <select id="pre"></select></label></p>
+<p><label>コード（小節は | で区切る）<br><input id="pg" style="width:100%;box-sizing:border-box;font:inherit;padding:8px" autocapitalize="off" autocomplete="off"></label></p>
+<p><label>テンポ <input type="range" id="tp" min="50" max="160" value="80"> <span id="tv">80</span></label></p>
+<p id="err" role="alert"></p>
+<div><button id="go">▶ ゲーム開始</button></div>
+<p id="h" aria-live="polite" style="font-weight:bold"></p>
+<div><button id="mic">🎸 マイクをオン</button><label><input type="checkbox" id="bk"> 伴奏も鳴らす（イヤホン推奨）</label></div>
+<p id="heard" aria-live="polite"></p>
+<p id="nx"></p><p id="sc" style="font-size:20px"></p>
+<button id="m">表示：音名</button><p id="o" aria-live="polite">音を選んでください</p>
+<div class="s"><svg id="f" width="860" height="260" viewBox="0 0 860 260"></svg></div>
+<script>
+const N=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'],D={9:'R',0:'♭3',2:'4',4:'5',7:'♭7'},OPEN=[64,59,55,50,45,40];
+let deg=false,ac,ch='',timer,nxt=null,score=0,combo=0,done=false,best=0;
+try{best=+localStorage.getItem('best')||0}catch(e){}
+const PRE=[['Aマイナーブルース','Am|Am|Am|Am|Dm|Dm|Am|Am|Em|Dm|Am|Em'],['Aブルース（7th）','A7|A7|A7|A7|D7|D7|A7|A7|E7|D7|A7|E7'],['Just the Two of Us進行','Fmaj7|E7|Am7|Gm7 C7'],['王道進行','F|G|Em|Am'],['小室進行','Am|F|G|C'],['ポップス定番','C|G|Am|F'],['カノン進行','C|G|Am|Em|F|C|F|G'],['ツーファイブワン','Dm7|G7|Cmaj7|Cmaj7']];
+const FLAT={Db:1,Eb:3,Gb:6,Ab:8,Bb:10},NM=['R','♭2','2','♭3','3','4','♭5','5','♭6','6','♭7','7'];
+let CH={},BAR=[];
+function chord(name){const q=name.match(/^([A-G][#b]?)(maj7|m7|m|7)?$/);if(!q)return null;const r=q[1] in FLAT?FLAT[q[1]]:N.indexOf(q[1]);if(r<0)return null;
+const k=q[2]||'',minor=k=='m'||k=='m7',t=(r+(minor?3:4))%12,iv=[0,minor?3:4,7];if(k=='maj7')iv.push(11);if(k=='m7'||k=='7')iv.push(10);
+return{r,t,m:iv.map(i=>48+r+i),why:`次の着地は${N[r]}（ルート）か${N[t]}（3度）`}}
+function load(text){const bars=text.split(/[|｜]/).map(b=>b.trim().split(/\s+/).filter(Boolean)).filter(b=>b.length),map={};
+const bad=bars.flat().filter(c=>!(map[c]=chord(c)));
+if(!bars.length||bad.length||bars.some(b=>b.length>2))return bad.length?'使えないコード：'+bad.join(' '):'1小節に1〜2個のコードを入力してください';
+CH=map;BAR=bars;return ''}
+const f=document.getElementById('f');
+const x=n=>n?60+(n-.5)*52:32,y=s=>30+s*38;
+function el(t,a,p=f,txt){const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;p.appendChild(e);return e}
+function play(m,v=.4,d=1){ac=ac||new AudioContext();ac.resume();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type='triangle';o.frequency.value=440*2**((m-69)/12);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}
+function show(){document.getElementById('sc').textContent=`スコア ${score}　コンボ ${combo}　ベスト ${best}`}
+function judge(hit){if(!timer||done&&hit)return;if(hit){done=true;combo++;score+=10*combo;if(score>best){best=score;try{localStorage.setItem('best',best)}catch(e){}}}else combo=0;show()}
+function draw(){const c=CH[ch];document.getElementById('h').textContent=ch+'：'+c.why;f.textContent='';el('rect',{x:60,y:14,width:780,height:222,fill:'var(--wood)'});
+for(let n=0;n<=15;n++){el('line',{x1:60+n*52,x2:60+n*52,y1:14,y2:236,stroke:'var(--line)','stroke-width':n?1.5:6});if(n)el('text',{x:x(n),y:255,'text-anchor':'middle',fill:'var(--fg)','font-size':12},f,n)}
+OPEN.forEach((o,s)=>{el('line',{x1:60,x2:840,y1:y(s),y2:y(s),stroke:'var(--line)','stroke-width':1+s*.4});
+for(let n=0;n<=15;n++){const m=o+n,p=m%12;const hit=p==c.r||p==c.t;const nc=nxt&&CH[nxt],soon=nc&&(p==nc.r||p==nc.t);if(!(p in D)&&!hit&&!soon)continue;const g=el('g',{class:'n'});
+el('circle',{cx:x(n),cy:y(s),r:15,fill:p==9?'var(--root)':'var(--note)',stroke:hit?'#ffd23f':'none','stroke-width':4,opacity:hit?1:.45},g);if(!(p in D))g.firstChild.setAttribute('stroke-dasharray','5 3');
+el('text',{x:x(n),y:y(s)+5,'text-anchor':'middle',fill:'#fff','font-size':13},g,deg?NM[(p+3)%12]:N[p]);
+if(soon)el('circle',{cx:x(n),cy:y(s),r:19,fill:'none',stroke:'var(--fg)','stroke-width':2,'stroke-dasharray':'3 3'},g);
+g.onclick=()=>{play(m);judge(hit);document.getElementById('o').textContent=`${s+1}弦 ${n}フレット：${N[p]}（キーAの${NM[(p+3)%12]}）`}}})}
+document.getElementById('m').onclick=e=>{deg=!deg;e.target.textContent='表示：'+(deg?'度数':'音名');draw()};
+const go=document.getElementById('go');
+function stop(){clearTimeout(timer);timer=null;nxt=null;document.getElementById('nx').textContent='';go.textContent='▶ ゲーム開始'}
+const $=i=>document.getElementById(i);
+go.onclick=()=>{if(timer){stop();draw();return}if(!apply())return;let beat=0;score=0;combo=0;done=false;show();const total=BAR.length*(BAR.length<8?12/BAR.length|0:1);
+const tick=()=>{const i=Math.floor(beat/4),pos=beat%4;
+if(i==total){stop();draw();$('h').textContent=`終了！ スコア ${score}`;return}
+const bar=BAR[i%BAR.length],second=bar.length>1&&pos>=2,now=bar[second?1:0];
+const start=pos==0||(bar.length>1&&pos==2);
+if(start){if(beat&&!done){combo=0;show()}done=false;nxt=null;$('nx').textContent='';ch=now;draw();if(backing())CH[ch].m.forEach(m=>play(m,.1,60/+$('tp').value*(bar.length>1?2:4)))}
+else if(backing())play(CH[ch].m[0],.12,.3);
+let up=null;if(bar.length>1&&pos==1)up=bar[1];else if(pos==2&&bar.length==1&&i+1<total)up=BAR[(i+1)%BAR.length][0];else if(pos==3&&bar.length>1&&i+1<total)up=BAR[(i+1)%BAR.length][0];
+if(up&&up!=ch){nxt=up;draw();$('nx').textContent=`次は ${up}：狙い音 ${N[CH[up].r]}・${N[CH[up].t]}（白い点線）`}
+$('h').textContent=`${i+1}/${total}小節　${ch}：${CH[ch].why}`;beat++;timer=setTimeout(tick,60000/+$('tp').value)};
+go.textContent='■ 停止';tick()};
+function apply(){const e=load($('pg').value);$('err').textContent=e;if(e)return false;ch=BAR[0][0];nxt=null;draw();return true}
+PRE.forEach((p,i)=>$('pre').add(new Option(p[0],i)));
+$('pre').onchange=()=>{stop();$('pg').value=PRE[$('pre').value][1];apply()};
+$('pg').onchange=()=>{stop();apply()};
+$('tp').oninput=()=>$('tv').textContent=$('tp').value;
+show();
+let stream=null,last=null,cand=null,count=0,quiet=0;
+function backing(){return !stream||document.getElementById('bk').checked}
+function detect(b,sr){let e=0;for(const v of b)e+=v*v;if(Math.sqrt(e/b.length)<.01)return null;
+const W=b.length>>1,max=Math.min(W,Math.floor(sr/70)),min=Math.floor(sr/1400),d=[1];let sum=0;
+for(let t=1;t<=max;t++){let x=0;for(let i=0;i<W;i++){const q=b[i]-b[i+t];x+=q*q}sum+=x;d[t]=x*t/(sum||1)}
+for(let t=min;t<max;t++)if(d[t]<.15){while(t+1<max&&d[t+1]<d[t])t++;const a=d[t-1],c=d[t+1],k=a-2*d[t]+c,p=t+(k?(a-c)/(2*k):0);return Math.round(69+12*Math.log2(sr/p/440))}
+return null}
+function hear(m){if(m==null){if(++quiet>3){last=null;cand=null}return}quiet=0;if(m!==cand){cand=m;count=1;return}if(++count!=3||m===last)return;last=m;
+const p=m%12,hit=p==CH[ch].r||p==CH[ch].t;document.getElementById('heard').textContent=`聞こえた音：${N[p]}　${hit?'○ 狙い音':'ー'}`;judge(hit)}
+const mic=document.getElementById('mic');
+mic.onclick=async()=>{if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;mic.textContent='🎸 マイクをオン';document.getElementById('heard').textContent='';return}
+try{ac=ac||new AudioContext();ac.resume();stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+const an=ac.createAnalyser();an.fftSize=4096;ac.createMediaStreamSource(stream).connect(an);const buf=new Float32Array(an.fftSize),mine=stream;mic.textContent='マイクをオフ';
+(function loop(){if(stream!==mine)return;an.getFloatTimeDomainData(buf);hear(detect(buf,ac.sampleRate));setTimeout(loop,40)})()}
+catch(e){document.getElementById('heard').textContent='この画面ではマイクを使えません。タップで遊んでください。'}};
+$('pg').value=PRE[0][1];apply();
+</script>
