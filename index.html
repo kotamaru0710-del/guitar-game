@@ -10,7 +10,7 @@ body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font-family:syst
 </style>
 <div id="setup">
 <h1>アドリブ練習ゲーム</h1>
-<p><small>版 13</small></p>
+<p><small>版 14</small></p>
 <p>流れるコードに合わせて、光る音を弾くゲームです。</p>
 <p id="title" style="font-weight:bold"></p><p><small id="got"></small></p>
 <p><label>ステージ<br><select id="stg"></select></label></p>
@@ -44,6 +44,8 @@ body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font-family:syst
 <h2>タブ譜</h2>
 <p>弾いた（タップした）音が出ます。マイクの場合、弦とフレットは推定です。</p>
 <pre id="tab" style="overflow-x:auto;font-size:14px;line-height:1.3">まだ音がありません</pre>
+<p><label><input type="checkbox" id="rpbk" checked> 再生に伴奏を入れる</label></p>
+<button id="rp">▶ タブ譜を再生</button><span id="rpmsg" role="status"></span>
 <button id="copy">タブ譜をコピー</button>
 </div>
 <script>
@@ -88,10 +90,10 @@ const mode=()=>document.getElementById('md').value;
 const triad=c=>[c.r,c.t,(c.r+7)%12];
 function reset(){got=new Set();landed=false;third=false}
 let take=[],lastPos=null,stats={},third=false;
-function rec(st,fr){if(!timer&&!call)return;lastPos=[st,fr];take.push({st,fr});tab()}
+function rec(st,fr,lag=0){if(!timer&&!call)return;lastPos=[st,fr];take.push({st,fr,at:performance.now()-lag});tab()}
 function recMidi(m){const[a,b]=range(),c=[];OPEN.forEach((o,st)=>{const fr=m-o;if(fr>=0&&fr<=22)c.push([st,fr])});if(!c.length)return;
-const cost=([st,fr])=>(fr<a||fr>b?100:0)+(lastPos?Math.abs(fr-lastPos[1])*2+Math.abs(st-lastPos[0]):Math.abs(fr-5));c.sort((x,y)=>cost(x)-cost(y));rec(...c[0])}
-function mark(label){take.push({label});tab()}
+const cost=([st,fr])=>(fr<a||fr>b?100:0)+(lastPos?Math.abs(fr-lastPos[1])*2+Math.abs(st-lastPos[0]):Math.abs(fr-5));c.sort((x,y)=>cost(x)-cost(y));rec(...c[0],150)}
+function mark(label,chords){take.push({label,chords,at:performance.now(),tempo:+document.getElementById('tp').value});tab()}
 function tab(){const names=['e','B','G','D','A','E'],blocks=[];let head,rows;
 const flush=()=>{if(rows)blocks.push([head.trimEnd(),...rows.map((x,i)=>names[i]+(x[0]=='|'?'':'|')+x)].join('\n'))},fresh=()=>{head='  ';rows=names.map(()=>'')};fresh();
 for(const t of take){if(rows[0].length>26){flush();fresh()}
@@ -131,13 +133,13 @@ if(soon)el('circle',{cx:x(n),cy:y(s),r:19,fill:'none',stroke:'var(--fg)','stroke
 g.onclick=()=>{play(m);if(!(call&&call.busy))rec(s,n);judge(p);document.getElementById('o').textContent=`${s+1}弦 ${n}フレット：${N[p]}（キー${N[kr]}の${NM[(p-kr+12)%12]}）`}}})}
 document.getElementById('m').onclick=e=>{deg=!deg;e.target.textContent='表示：'+(deg?'度数':'音名');draw()};
 const go=document.getElementById('go');
-function stop(){endCall();clearTimeout(timer);timer=null;nxt=null;document.getElementById('nx').textContent='';go.textContent='▶ ゲーム開始'}
+function stop(){stopReplay();endCall();clearTimeout(timer);timer=null;nxt=null;document.getElementById('nx').textContent='';go.textContent='▶ ゲーム開始'}
 const $=i=>document.getElementById(i);
 go.onclick=()=>{if(timer||call){stop();draw();return}take=[];lastPos=null;tab();if(mode()=='call'){ac=ac||new AudioContext();ac.resume();score=0;combo=0;show();call={q:0};$('again').hidden=false;go.textContent='■ 停止';ask();return}if(!apply())return;let beat=0;score=0;combo=0;done=false;prev=null;reset();show();const total=BAR.length*(BAR.length<8?12/BAR.length|0:1);
 const tick=()=>{const i=Math.floor(beat/4),pos=beat%4;
 if(i==total){stop();draw();$('h').textContent=`終了！ スコア ${score}`;finishStage();return}
 const bar=BAR[i%BAR.length],second=bar.length>1&&pos>=2,now=bar[second?1:0];
-if(pos==0)mark(bar.join(' '));
+if(pos==0)mark(bar.join(' '),bar.map(c=>CH[c].m));
 const start=pos==0||(bar.length>1&&pos==2);first=start;
 if(start){if(beat&&!done){combo=0;show()}done=false;reset();nxt=null;$('nx').textContent='';ch=now;draw()}
 if(backing())groove($('pt').value,CH[ch].m,pos,start,60/+$('tp').value,bar.length>1?2:4);
@@ -189,6 +191,7 @@ function view(play){$('setup').hidden=play;$('playv').hidden=!play;scrollTo(0,0)
 const run=go.onclick,halt=stop;
 stop=function(){counting=false;if(lock){lock.release().catch(()=>{});lock=null}halt()};
 go.onclick=()=>{if(timer||call||counting){stop();draw();$('h').textContent='停止しました';return}
+stopReplay();
 if(!apply())return;ac=ac||new AudioContext();ac.resume();counting=true;go.textContent='■ 停止';stats={notes:0,chords:0,thirds:0,full:0,first:0,perfect:0};$('result').textContent=stage()?'目標：'+ST[stage()-1][5]:'';take=[];tab();score=0;combo=0;show();$('heard').textContent='';
 navigator.wakeLock?.request('screen').then(l=>{if(counting||timer||call)lock=l;else l.release()}).catch(()=>{});
 let n=0;const count=()=>{if(n<4){$('now').textContent=n+1;$('h').textContent='準備してください';play(n?76:81,.2,.1);n++;later(count,60000/+$('tp').value)}else{counting=false;waits=[];run();if(mode()=='call')$('now').textContent='聞いて真似';}};count()};
@@ -217,4 +220,17 @@ if(v>=t[7]){const fresh=n>cleared;if(fresh){cleared=n;try{localStorage.setItem('
 $('result').textContent=`🏆 ステージ${n}クリア！ ${fresh?'称号「'+t[1]+'」を獲得':'（'+v+'/'+t[7]+'）'}`}
 else $('result').textContent=`あと少し！ ${v}/${t[7]}（${t[5]}）`}
 $('stg').onchange=pickStage;stageList();
+
+let replaying=[];
+function stopReplay(){replaying.forEach(clearTimeout);replaying=[];$('rp').textContent='▶ タブ譜を再生'}
+$('rp').onclick=()=>{if(replaying.length)return stopReplay();
+if(timer||call||counting){$('rpmsg').textContent='ゲームを停止してから再生してください';return}
+if(!take.some(t=>t.st!=null)){$('rpmsg').textContent='まだ音がありません';return}
+$('rpmsg').textContent='';ac=ac||new AudioContext();ac.resume();
+const t0=take[0].at,at=(ms,fn)=>replaying.push(setTimeout(fn,Math.max(0,ms)));let end=0;
+const marks=take.filter(t=>t.label!=null);
+marks.forEach((k,i)=>{if(!$('rpbk').checked||!k.chords)return;const next=marks[i+1],full=60000/k.tempo*4,len=next?Math.min(next.at-k.at,full):full,beat=len/4,two=k.chords.length>1;
+for(let p=0;p<4;p++){const m=k.chords[two&&p>=2?1:0];at(k.at-t0+p*beat,()=>groove($('pt').value,m,p,p==0||(two&&p==2),beat/1000,two?2:4))}end=Math.max(end,k.at-t0+len)});
+take.forEach(t=>{if(t.st==null)return;const ms=t.at-t0;at(ms,()=>play(OPEN[t.st]+t.fr,.4,.6));end=Math.max(end,ms+600)});
+at(end,stopReplay);$('rp').textContent='■ 再生を停止'};
 </script>
