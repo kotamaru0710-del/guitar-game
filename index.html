@@ -10,7 +10,7 @@ body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font-family:syst
 </style>
 <div id="setup">
 <h1>アドリブ練習ゲーム</h1>
-<p><small>版 15</small></p>
+<p><small>版 16</small></p>
 <p>流れるコードに合わせて、光る音を弾くゲームです。</p>
 <p id="title" style="font-weight:bold"></p><p><small id="got"></small></p>
 <p><label>ステージ<br><select id="stg"></select></label></p>
@@ -128,11 +128,13 @@ function loadBest(){best=0;try{best=+localStorage.getItem(key())||0}catch(e){}do
 function draw(){if(!counting)document.getElementById('now').textContent=mode()=='call'?'耳コピ':ch;const c=CH[ch];setTimeout(()=>{const a=range()[0];f.parentNode.scrollLeft=a?x(a)-40:0});document.getElementById('h').textContent=ch+'：'+guide(ch);f.textContent='';el('rect',{x:60,y:14,width:780,height:222,fill:'var(--wood)'});
 for(let n=0;n<=15;n++){el('line',{x1:60+n*52,x2:60+n*52,y1:14,y2:236,stroke:'var(--line)','stroke-width':n?1.5:6});if(n)el('text',{x:x(n),y:255,'text-anchor':'middle',fill:'var(--fg)','font-size':12},f,n)}
 OPEN.forEach((o,s)=>{el('line',{x1:60,x2:840,y1:y(s),y2:y(s),stroke:'var(--line)','stroke-width':1+s*.4});
-for(let n=range()[0];n<=range()[1];n++){const m=o+n,p=m%12;const hit=mode()=='call'?false:mode()=='land'?p==c.t:mode()=='triad'?triad(c).includes(p):p==c.r||p==c.t;const nc=nxt&&CH[nxt],soon=nc&&(mode()=='land'?p==nc.t:mode()=='triad'?triad(nc).includes(p):p==nc.r||p==nc.t);if(!(p in D)&&!hit&&!soon)continue;const g=el('g',{class:'n'});
+for(let n=0;n<=15;n++){const m=o+n,p=m%12;const hit=mode()=='call'?false:mode()=='land'?p==c.t:mode()=='triad'?triad(c).includes(p):p==c.r||p==c.t;const nc=nxt&&CH[nxt],soon=nc&&(mode()=='land'?p==nc.t:mode()=='triad'?triad(nc).includes(p):p==nc.r||p==nc.t);const tap=()=>{play(m);if(!(call&&call.busy))rec(s,n);judge(p);document.getElementById('o').textContent=`${s+1}弦 ${n}フレット：${N[p]}（キー${N[kr]}の${NM[(p-kr+12)%12]}）`};
+if(n<range()[0]||n>range()[1]||(!(p in D)&&!hit&&!soon)){const z=el('rect',{class:'x',x:n?60+(n-1)*52:6,y:y(s)-19,width:n?52:52,height:38,fill:'var(--fg)','fill-opacity':0});z.style.cursor='pointer';z.onclick=()=>{z.setAttribute('fill-opacity',.3);setTimeout(()=>z.setAttribute('fill-opacity',0),200);tap()};continue}
+const g=el('g',{class:'n'});
 el('circle',{cx:x(n),cy:y(s),r:15,fill:p==kr?'var(--root)':'var(--note)',stroke:hit?'#ffd23f':'none','stroke-width':4,opacity:hit||mode()=='call'?1:.45},g);if(!(p in D))g.firstChild.setAttribute('stroke-dasharray','5 3');
 el('text',{x:x(n),y:y(s)+5,'text-anchor':'middle',fill:'#fff','font-size':13},g,deg?NM[(p-kr+12)%12]:N[p]);
 if(soon)el('circle',{cx:x(n),cy:y(s),r:19,fill:'none',stroke:'var(--fg)','stroke-width':2,'stroke-dasharray':'3 3'},g);
-g.onclick=()=>{play(m);if(!(call&&call.busy))rec(s,n);judge(p);document.getElementById('o').textContent=`${s+1}弦 ${n}フレット：${N[p]}（キー${N[kr]}の${NM[(p-kr+12)%12]}）`}}})}
+g.onclick=tap}})}
 document.getElementById('m').onclick=e=>{deg=!deg;e.target.textContent='表示：'+(deg?'度数':'音名');draw()};
 const go=document.getElementById('go');
 function stop(){stopReplay();endCall();clearTimeout(timer);timer=null;nxt=null;document.getElementById('nx').textContent='';go.textContent='▶ ゲーム開始'}
