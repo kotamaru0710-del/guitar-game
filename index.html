@@ -10,7 +10,7 @@ body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font-family:syst
 </style>
 <div id="setup">
 <h1>アドリブ練習ゲーム</h1>
-<p><small>版 17</small></p>
+<p><small>版 18</small></p>
 <p>流れるコードに合わせて、光る音を弾くゲームです。</p>
 <p id="title" style="font-weight:bold"></p><p><small id="got"></small></p>
 <p><label>ステージ<br><select id="stg"></select></label></p>
@@ -46,6 +46,7 @@ body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font-family:syst
 <h2>タブ譜</h2>
 <p>弾いた（タップした）音が出ます。マイクの場合、弦とフレットは推定です。</p>
 <pre id="tab" style="overflow-x:auto;font-size:14px;line-height:1.3">まだ音がありません</pre>
+<p><label>リズム表示 <select id="gr"><option value="8">8分音符の位置</option><option value="16">16分音符の位置</option><option value="0">音の順番のみ</option></select></label></p>
 <p><label><input type="checkbox" id="rpbk" checked> 再生に伴奏を入れる</label></p>
 <button id="rp">▶ タブ譜を再生</button><span id="rpmsg" role="status"></span>
 <button id="copy">タブ譜をコピー</button>
@@ -94,14 +95,16 @@ function reset(){got=new Set();landed=false;third=false}
 let take=[],lastPos=null,stats={},third=false;
 function rec(st,fr,lag=0){if(!timer&&!call)return;lastPos=[st,fr];take.push({st,fr,at:performance.now()-lag});tab()}
 function recMidi(m){const[a,b]=range(),c=[];OPEN.forEach((o,st)=>{const fr=m-o;if(fr>=0&&fr<=22)c.push([st,fr])});if(!c.length)return;
-const cost=([st,fr])=>(fr<a||fr>b?100:0)+(lastPos?Math.abs(fr-lastPos[1])*2+Math.abs(st-lastPos[0]):Math.abs(fr-5));c.sort((x,y)=>cost(x)-cost(y));rec(...c[0],150)}
+const cost=([st,fr])=>(fr<a||fr>b?100:0)+(lastPos?Math.abs(fr-lastPos[1])*2+Math.abs(st-lastPos[0]):Math.abs(fr-5));c.sort((x,y)=>cost(x)-cost(y));rec(...c[0],75)}
 function mark(label,chords){take.push({label,chords,at:performance.now(),tempo:+document.getElementById('tp').value});tab()}
-function tab(){const names=['e','B','G','D','A','E'],blocks=[];let head,rows;
-const flush=()=>{if(rows)blocks.push([head.trimEnd(),...rows.map((x,i)=>names[i]+(x[0]=='|'?'':'|')+x)].join('\n'))},fresh=()=>{head='  ';rows=names.map(()=>'')};fresh();
-for(const t of take){if(rows[0].length>26){flush();fresh()}
-if(t.label!=null){const w=Math.max(t.label.length+1,2);head=head.padEnd(rows[0].length+2)+t.label;rows=rows.map(x=>x+'|'+'-');head=head.padEnd(rows[0].length+2);if(w>t.label.length)continue}
-else rows=rows.map((x,i)=>x+(i==t.st?String(t.fr):'-'.repeat(String(t.fr).length))+'-')}
-flush();document.getElementById('tab').textContent=take.some(t=>t.st!=null)?blocks.join('\n\n'):'まだ音がありません'}
+function tab(){const names=['e','B','G','D','A','E'],per=+$('gr').value,W=per==16?2:3,bars=[];let cur=null;
+for(const t of take){if(t.label!=null){cur={label:t.label,rhythm:!!t.chords&&per>0,at:t.at,beat:60000/t.tempo,cells:[]};bars.push(cur);continue}
+if(!cur){cur={label:'',rhythm:false,cells:[]};bars.push(cur)}
+if(cur.rhythm){let k=Math.round((t.at-cur.at)/(cur.beat*4/per));k=Math.max(0,Math.min(per-1,k));if(cur.cells[k]&&k<per-1)k++;if(!cur.cells[k])cur.cells[k]=t}else cur.cells.push(t)}
+const out=bars.map(b=>{const n=b.rhythm?per:Math.max(1,b.cells.length),w=Math.max(n*W+1,b.label.length+2);
+const rows=names.map((_,s)=>{let x='|';for(let i=0;i<n;i++){const c=b.cells[i];x+=c&&c.st==s?String(c.fr).padEnd(W,'-'):'-'.repeat(W)}return x.padEnd(w,'-')});return{label:b.label,w,rows}});
+const lines=[];for(let i=0;i<out.length;i+=2){const g=out.slice(i,i+2);lines.push(' '+g.map(b=>b.label.padEnd(b.w)).join('').trimEnd()+'\n'+names.map((nm,s)=>nm+g.map(b=>b.rows[s]).join('')+'|').join('\n'))}
+$('tab').textContent=take.some(t=>t.st!=null)?lines.join('\n\n'):'まだ音がありません'}
 function judge(p){if(mode()=='call')return answer(p);if(!timer||p===prev)return false;prev=p;const c=CH[ch],md=mode(),aim=p==c.r||p==c.t,scale=p in D;let pt=0;
 if(md=='easy')pt=scale||aim?5:0;
 else if(md=='penta'){if(aim&&!landed){pt=20;landed=true}else if(scale||aim)pt=5;else combo=0}
@@ -161,6 +164,7 @@ $('try').onclick=()=>{stopTry();if(!apply())return;ac=ac||new AudioContext();ac.
 $('pre').onchange=()=>{stop();$('pg').value=shift(PRE[$('pre').value][1],kr-9);apply()};
 $('pg').onchange=()=>{stop();apply()};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('tab').textContent);$('copy').textContent='コピーしました'}catch(e){$('copy').textContent='長押しで選択してコピーしてください'}setTimeout(()=>$('copy').textContent='タブ譜をコピー',2000)};
+$('gr').onchange=tab;
 $('again').onclick=()=>{if(call&&call.at<4)sing()};
 $('po').onchange=()=>{if(call)stop();draw()};
 $('md').onchange=()=>{stop();loadBest();draw()};
@@ -174,15 +178,26 @@ const W=b.length>>1,max=Math.min(W,Math.floor(sr/70)),min=Math.floor(sr/1400),d=
 for(let t=1;t<=max;t++){let x=0;for(let i=0;i<W;i++){const q=b[i]-b[i+t];x+=q*q}sum+=x;d[t]=x*t/(sum||1)}
 for(let t=min;t<max;t++)if(d[t]<tol){while(t+1<max&&d[t+1]<d[t])t++;const a=d[t-1],c=d[t+1],k=a-2*d[t]+c,p=t+(k?(a-c)/(2*k):0);return Math.round(69+12*Math.log2(sr/p/440))}
 return null}
-function hear(m){if(m==null){if(++quiet>3){last=null;cand=null}return}quiet=0;if(m!==cand){cand=m;count=1;return}if(++count!=3||m===last)return;last=m;
+let prevCur=0,cool=0,pend=0,skip=0;
+function hear(m,onset){
+if(onset){pend=12;skip=2;cand=null;count=0}
+if(skip>0){skip--;return}
+if(m==null){if(pend>0)pend--;if(++quiet>5){last=null;cand=null;count=0}return}
+quiet=0;if(m!==cand){cand=m;count=1}else count++;
+const need=pend>0?2:3;if(count<need){if(pend>0)pend--;return}
+if(pend==0&&m===last)return;
+pend=0;last=m;
 const p=m%12;if(!(call&&call.busy))recMidi(m);prev=null;const ok=judge(p);document.getElementById('heard').textContent=`聞こえた音：${N[p]}　${ok?'○ 加点':'ー'}`}
+function process(buf,sr){const k=+document.getElementById('sens').value-1,gate=[.012,.007,.004,.0025,.0012][k];
+let sq=0;for(const v of buf)sq+=v*v;const rms=Math.sqrt(sq/buf.length);document.getElementById('lv').value=Math.min(1,Math.sqrt(rms/.1));
+let q=0;const L=Math.min(512,buf.length);for(let i=buf.length-L;i<buf.length;i++)q+=buf[i]*buf[i];const cur=Math.sqrt(q/L);
+let onset=false;if(cool>0)cool--;else if(cur>gate*1.5&&cur>Math.max(prevCur,gate)*1.6){onset=true;cool=4}
+prevCur=cur;hear(detect(buf,sr,gate,[.12,.16,.2,.23,.26][k]),onset)}
 const mic=document.getElementById('mic');
 mic.onclick=async()=>{if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;mic.textContent='🎸 マイクをオン';document.getElementById('heard').textContent='';return}
 try{ac=ac||new AudioContext();ac.resume();stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-const an=ac.createAnalyser();an.fftSize=4096;ac.createMediaStreamSource(stream).connect(an);const buf=new Float32Array(an.fftSize),mine=stream;mic.textContent='マイクをオフ';
-(function loop(){if(stream!==mine)return;an.getFloatTimeDomainData(buf);const k=+document.getElementById('sens').value-1,gate=[.012,.007,.004,.0025,.0012][k];
-let sq=0;for(const v of buf)sq+=v*v;const rms=Math.sqrt(sq/buf.length);document.getElementById('lv').value=Math.min(1,Math.sqrt(rms/.1));
-hear(detect(buf,ac.sampleRate,gate,[.12,.16,.2,.23,.26][k]));setTimeout(loop,40)})()}
+const an=ac.createAnalyser();an.fftSize=2048;ac.createMediaStreamSource(stream).connect(an);const buf=new Float32Array(an.fftSize),mine=stream;mic.textContent='マイクをオフ';
+(function loop(){if(stream!==mine)return;an.getFloatTimeDomainData(buf);process(buf,ac.sampleRate);setTimeout(loop,20)})()}
 catch(e){document.getElementById('heard').textContent='この画面ではマイクを使えません。タップで遊んでください。'}};
 $('ky').value=kr;$('pre').value=0;$('pg').value=PRE[0][1];apply();
 
