@@ -10,7 +10,7 @@ body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font-family:syst
 </style>
 <div id="setup">
 <h1>アドリブ練習ゲーム</h1>
-<p><small>版 16</small></p>
+<p><small>版 17</small></p>
 <p>流れるコードに合わせて、光る音を弾くゲームです。</p>
 <p id="title" style="font-weight:bold"></p><p><small id="got"></small></p>
 <p><label>ステージ<br><select id="stg"></select></label></p>
@@ -24,7 +24,7 @@ body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font-family:syst
 <p><label>キー <select id="ky"></select></label></p>
 <p><label>伴奏パターン <select id="pt"><option value="beat8">8ビート</option><option value="shuffle">シャッフル（ブルース向け）</option><option value="bossa">ボサノバ風</option><option value="arp">アルペジオ</option><option value="pad">コードをのばす</option><option value="click">クリックのみ</option></select></label> <button id="try">試聴</button></p>
 <p><label>テンポ <input type="range" id="tp" min="50" max="160" value="80"> <span id="tv">80</span></label></p>
-<p><label>指板の範囲 <select id="po"><option value="0-15">指板全体</option><option value="5-8">5〜8フレット</option><option value="0-3">0〜3フレット</option><option value="7-10">7〜10フレット</option><option value="12-15">12〜15フレット</option></select></label></p>
+<p><label>練習の中心にする範囲（それ以外は薄く表示） <select id="po"><option value="0-15">指板全体</option><option value="5-8">5〜8フレット</option><option value="0-3">0〜3フレット</option><option value="7-10">7〜10フレット</option><option value="12-15">12〜15フレット</option></select></label></p>
 <details><summary>詳しい設定</summary>
 <p><label>コード手入力（小節は | で区切る）<br><input id="pg" style="width:100%;box-sizing:border-box;font:inherit;padding:8px" autocapitalize="off" autocomplete="off"></label></p>
 </details>
@@ -40,7 +40,7 @@ body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font-family:syst
 <div id="sc" style="font-size:18px"></div>
 <p style="margin:4px 0;font-size:13px">入力の音量 <meter id="lv" min="0" max="1" low="0.3" value="0" style="width:60%"></meter></p>
 <p id="heard" aria-live="polite"></p>
-<div class="s"><svg id="f" width="860" height="260" viewBox="0 0 860 260"></svg></div>
+<div class="s"><svg id="f" style="width:100%;height:auto;display:block" viewBox="0 0 860 260"></svg></div>
 <p id="o" aria-live="polite">上が1弦。黄色の枠が狙う音です。</p>
 <button id="mic" hidden></button>
 <h2>タブ譜</h2>
@@ -125,13 +125,13 @@ if(call.at==4){call.busy=true;if(!call.miss)stats.perfect++;score+=call.miss?10:
 later(()=>{if(call.q<5)ask();else{const t=score;stop();say(`終了！ スコア ${t}`);finishStage()}},1000)}return true}
 const key=()=>'best-'+mode();
 function loadBest(){best=0;try{best=+localStorage.getItem(key())||0}catch(e){}document.getElementById('rule').textContent=RULE[mode()];show()}
-function draw(){if(!counting)document.getElementById('now').textContent=mode()=='call'?'耳コピ':ch;const c=CH[ch];setTimeout(()=>{const a=range()[0];f.parentNode.scrollLeft=a?x(a)-40:0});document.getElementById('h').textContent=ch+'：'+guide(ch);f.textContent='';el('rect',{x:60,y:14,width:780,height:222,fill:'var(--wood)'});
+function draw(){if(!counting)document.getElementById('now').textContent=mode()=='call'?'耳コピ':ch;const c=CH[ch];document.getElementById('h').textContent=ch+'：'+guide(ch);f.textContent='';el('rect',{x:60,y:14,width:780,height:222,fill:'var(--wood)'});
 for(let n=0;n<=15;n++){el('line',{x1:60+n*52,x2:60+n*52,y1:14,y2:236,stroke:'var(--line)','stroke-width':n?1.5:6});if(n)el('text',{x:x(n),y:255,'text-anchor':'middle',fill:'var(--fg)','font-size':12},f,n)}
 OPEN.forEach((o,s)=>{el('line',{x1:60,x2:840,y1:y(s),y2:y(s),stroke:'var(--line)','stroke-width':1+s*.4});
 for(let n=0;n<=15;n++){const m=o+n,p=m%12;const hit=mode()=='call'?false:mode()=='land'?p==c.t:mode()=='triad'?triad(c).includes(p):p==c.r||p==c.t;const nc=nxt&&CH[nxt],soon=nc&&(mode()=='land'?p==nc.t:mode()=='triad'?triad(nc).includes(p):p==nc.r||p==nc.t);const tap=()=>{play(m);if(!(call&&call.busy))rec(s,n);judge(p);document.getElementById('o').textContent=`${s+1}弦 ${n}フレット：${N[p]}（キー${N[kr]}の${NM[(p-kr+12)%12]}）`};
-if(n<range()[0]||n>range()[1]||(!(p in D)&&!hit&&!soon)){const z=el('rect',{class:'x',x:n?60+(n-1)*52:6,y:y(s)-19,width:n?52:52,height:38,fill:'var(--fg)','fill-opacity':0});z.style.cursor='pointer';z.onclick=()=>{z.setAttribute('fill-opacity',.3);setTimeout(()=>z.setAttribute('fill-opacity',0),200);tap()};continue}
+if(!(p in D)&&!hit&&!soon){const z=el('rect',{class:'x',x:n?60+(n-1)*52:6,y:y(s)-19,width:n?52:52,height:38,fill:'var(--fg)','fill-opacity':0});z.style.cursor='pointer';z.onclick=()=>{z.setAttribute('fill-opacity',.3);setTimeout(()=>z.setAttribute('fill-opacity',0),200);tap()};continue}
 const g=el('g',{class:'n'});
-el('circle',{cx:x(n),cy:y(s),r:15,fill:p==kr?'var(--root)':'var(--note)',stroke:hit?'#ffd23f':'none','stroke-width':4,opacity:hit||mode()=='call'?1:.45},g);if(!(p in D))g.firstChild.setAttribute('stroke-dasharray','5 3');
+el('circle',{cx:x(n),cy:y(s),r:15,fill:p==kr?'var(--root)':'var(--note)',stroke:hit?'#ffd23f':'none','stroke-width':4,opacity:(n<range()[0]||n>range()[1])?.2:hit||mode()=='call'?1:.45},g);if(!(p in D))g.firstChild.setAttribute('stroke-dasharray','5 3');
 el('text',{x:x(n),y:y(s)+5,'text-anchor':'middle',fill:'#fff','font-size':13},g,deg?NM[(p-kr+12)%12]:N[p]);
 if(soon)el('circle',{cx:x(n),cy:y(s),r:19,fill:'none',stroke:'var(--fg)','stroke-width':2,'stroke-dasharray':'3 3'},g);
 g.onclick=tap}})}
